@@ -4,6 +4,14 @@
 
 # Assets
 
+## Tang poetry data
+
+`data/tangshi_300.json` is the first 300 entries from the public-domain-oriented
+`chinese-poetry/chinese-poetry` Tang 300 dataset. The source data was
+converted from Traditional Chinese to Simplified Chinese with
+`opencc-python-reimplemented 0.1.7` using the `t2s` profile. The firmware table
+is generated from this file and is kept offline on the device.
+
 This directory stores reusable fonts, images, music, and sound effects, organized by asset type.
 
 Keep each asset in the matching subdirectory and document its destination, naming, integration method, and source/license. Do not mix binary assets with Markdown documentation.
@@ -11,6 +19,12 @@ Keep each asset in the matching subdirectory and document its destination, namin
 ## Fonts
 
 Store reusable font files and generated font sources in `fonts/`.
+
+`fonts/tangshi_font_16.c` is an LVGL 9.5.0, 16 px, 4 bpp subset generated with
+`lv_font_conv 1.5.3` from Noto Sans CJK SC Regular. The inventory is recorded in
+`fonts/tangshi_font_symbols.txt`; the source font is distributed under the SIL
+Open Font License by the Noto Fonts project. Regenerate with the documented
+inventory rather than embedding the full CJK font.
 
 - Use descriptive names that include the family, weight, size, and format when relevant.
 - Document the source, license, character range, conversion command, and expected destination.

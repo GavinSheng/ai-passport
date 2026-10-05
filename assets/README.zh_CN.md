@@ -4,11 +4,23 @@
 
 # 资源目录（Assets）
 
+## 唐诗数据
+
+`data/tangshi_300.json` 是公开数据集
+`chinese-poetry/chinese-poetry` 中《唐诗三百首》的前 300 条。原始数据为繁体，
+使用 `opencc-python-reimplemented 0.1.7` 的 `t2s` 配置转换为简体中文；固件表由
+该文件生成，并离线存储在设备中。
+
 本目录集中存放可复用的资源（字库、图片、音乐等），按资源类型分子目录管理。每个资源放在其类型对应的子目录，并记录放置路径、命名方式、集成方式与来源/许可。二进制资源（字体、图片、音频）不属于纯 markdown 文档，请勿与文档混放。涉及版权/授权的资源需注明来源与许可。
 
 ## 字库（fonts）
 
 可复用的字库文件与生成的字库源码放在 `fonts/`。
+
+`fonts/tangshi_font_16.c` 是面向 LVGL 9.5.0 的 16 px、4 bpp 简体中文子集，使用
+`lv_font_conv 1.5.3` 从 Noto Sans CJK SC Regular 生成。字符清单记录在
+`fonts/tangshi_font_symbols.txt`；源字体由 Noto Fonts 项目按 SIL Open Font
+License 发布。重新生成时应使用记录的字符清单，不要嵌入完整 CJK 字库。
 
 - 命名要能反映字族、字重、字级与格式。
 - 记录来源、许可、字符范围、转换命令与目标放置路径。
