@@ -19,3 +19,7 @@ if(EXISTS "${voice_pack}")
 else()
     message(WARNING "Reading-only build. Run tools/pack_poems.py and reconfigure for narration.")
 endif()
+
+if("$ENV{TANGSHI_UI}" STREQUAL "en")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE TANGSHI_EN=1)
+endif()

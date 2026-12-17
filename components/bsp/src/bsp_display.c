@@ -100,7 +100,7 @@ static const st_init_cmd_t ST7789P3_CMDS[] = {
 };
 
 static esp_err_t backlight_init(void) {
-    if (BSP_LCD_BL < 0) { ESP_LOGW(TAG, "背光引脚未接 MCU,亮度不可调"); return ESP_OK; }
+    if (BSP_LCD_BL < 0) { ESP_LOGW(TAG, "No backlight control pin"); return ESP_OK; }
     ledc_timer_config_t t = {
         .speed_mode      = BSP_BL_LEDC_MODE,
         .timer_num       = BSP_BL_LEDC_TIMER,
@@ -109,7 +109,7 @@ static esp_err_t backlight_init(void) {
         .clk_cfg         = LEDC_AUTO_CLK,
     };
     esp_err_t e = ledc_timer_config(&t);
-    if (e != ESP_OK) { ESP_LOGE(TAG, "ledc_timer_config 失败: %s", esp_err_to_name(e)); return e; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "ledc_timer_config failed: %s", esp_err_to_name(e)); return e; }
 
     ledc_channel_config_t ch = {
         .gpio_num   = BSP_LCD_BL,
@@ -121,13 +121,13 @@ static esp_err_t backlight_init(void) {
     };
     e = ledc_channel_config(&ch);
     if (e != ESP_OK) {
-        ESP_LOGE(TAG, "ledc_channel_config 失败: %s", esp_err_to_name(e));
+        ESP_LOGE(TAG, "ledc_channel_config failed: %s", esp_err_to_name(e));
         ledc_timer_rst(BSP_BL_LEDC_MODE, BSP_BL_LEDC_TIMER);
         return e;
     }
 
     s_bl_ready = true;
-    ESP_LOGI(TAG, "背光 LEDC 就绪 gpio=%d", BSP_LCD_BL);
+    ESP_LOGI(TAG, "Backlight LEDC ready gpio=%d", BSP_LCD_BL);
     return ESP_OK;
 }
 
@@ -135,11 +135,11 @@ esp_err_t bsp_display_init(void) {
     if (s_ready) return ESP_OK;
     esp_err_t e = display_release_deep_sleep_holds();
     if (e != ESP_OK) {
-        ESP_LOGE(TAG, "LCD deep-sleep hold 解除失败: %s", esp_err_to_name(e));
+        ESP_LOGE(TAG, "LCD deep-sleep hold release failed: %s", esp_err_to_name(e));
         return e;
     }
     if (s_panel || s_io || s_bus_ready) {
-        ESP_LOGE(TAG, "上次显示初始化回滚不完整，拒绝覆盖仍存活的 SPI 资源");
+        ESP_LOGE(TAG, "SPI resources still in use after display rollback");
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -151,7 +151,7 @@ esp_err_t bsp_display_init(void) {
     };
     e = spi_bus_initialize(BSP_LCD_SPI_HOST, &bus, SPI_DMA_CH_AUTO);
     if (e != ESP_OK) {
-        ESP_LOGE(TAG, "SPI 总线初始化失败 (%s) —— 检查 MOSI=GPIO%d / SCLK=GPIO%d 是否冲突",
+        ESP_LOGE(TAG, "SPI init failed (%s). Check MOSI=GPIO%d / SCLK=GPIO%d for conflicts",
                  esp_err_to_name(e), BSP_LCD_MOSI, BSP_LCD_SCLK);
         return e;
     }
@@ -166,7 +166,7 @@ esp_err_t bsp_display_init(void) {
         .trans_queue_depth = 10,
     };
     e = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)BSP_LCD_SPI_HOST, &io_cfg, &s_io);
-    if (e != ESP_OK) { ESP_LOGE(TAG, "panel_io 创建失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel IO creation failed: %s", esp_err_to_name(e)); goto fail; }
 
     esp_lcd_panel_dev_config_t dev = {
         .reset_gpio_num = BSP_LCD_RST,          // -1 → SWRESET 软复位
@@ -174,36 +174,36 @@ esp_err_t bsp_display_init(void) {
         .bits_per_pixel = 16,
     };
     e = esp_lcd_new_panel_st7789(s_io, &dev, &s_panel);
-    if (e != ESP_OK) { ESP_LOGE(TAG, "面板创建失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel creation failed: %s", esp_err_to_name(e)); goto fail; }
 
     e = esp_lcd_panel_reset(s_panel);   // rst=-1 时走 SWRESET
-    if (e != ESP_OK) { ESP_LOGE(TAG, "面板复位失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel reset failed: %s", esp_err_to_name(e)); goto fail; }
     e = esp_lcd_panel_init(s_panel);    // SLPOUT / COLMOD / RAMCTRL
-    if (e != ESP_OK) { ESP_LOGE(TAG, "面板初始化失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel init failed: %s", esp_err_to_name(e)); goto fail; }
 
     for (size_t i = 0; i < sizeof(ST7789P3_CMDS) / sizeof(ST7789P3_CMDS[0]); i++) {
         const st_init_cmd_t *c = &ST7789P3_CMDS[i];
         e = esp_lcd_panel_io_tx_param(s_io, c->cmd, c->data, c->len);
         if (e != ESP_OK) {
-            ESP_LOGE(TAG, "厂商初始化命令 0x%02X 失败: %s", c->cmd, esp_err_to_name(e));
+            ESP_LOGE(TAG, "Vendor init command 0x%02X failed: %s", c->cmd, esp_err_to_name(e));
             goto fail;
         }
         if (c->delay_ms) vTaskDelay(pdMS_TO_TICKS(c->delay_ms));
     }
 
     e = esp_lcd_panel_invert_color(s_panel, BSP_LCD_INVERT_COLOR);   // 0x21 / 0x20
-    if (e != ESP_OK) { ESP_LOGE(TAG, "面板反色设置失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel inversion failed: %s", esp_err_to_name(e)); goto fail; }
     e = esp_lcd_panel_mirror(s_panel, false, false);                 // 0x36 MADCTL:本板不需镜像(XY 双镜像 = 画面 180°)
-    if (e != ESP_OK) { ESP_LOGE(TAG, "面板镜像设置失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel mirroring failed: %s", esp_err_to_name(e)); goto fail; }
     e = esp_lcd_panel_set_gap(s_panel, 0, 0);
-    if (e != ESP_OK) { ESP_LOGE(TAG, "面板偏移设置失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel offset failed: %s", esp_err_to_name(e)); goto fail; }
     e = esp_lcd_panel_disp_on_off(s_panel, true);                    // 0x29 DISPON
-    if (e != ESP_OK) { ESP_LOGE(TAG, "面板显示开启失败: %s", esp_err_to_name(e)); goto fail; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "Panel enable failed: %s", esp_err_to_name(e)); goto fail; }
 
     e = backlight_init();
     if (e != ESP_OK) goto fail;
     s_ready = true;
-    ESP_LOGI(TAG, "显示就绪 %dx%d", BSP_LCD_W, BSP_LCD_H);
+    ESP_LOGI(TAG, "Display ready %dx%d", BSP_LCD_W, BSP_LCD_H);
     return ESP_OK;
 
 fail:
@@ -211,17 +211,17 @@ fail:
     if (s_panel) {
         esp_err_t cleanup = esp_lcd_panel_del(s_panel);
         if (cleanup == ESP_OK) s_panel = NULL;
-        else ESP_LOGE(TAG, "面板回滚失败: %s", esp_err_to_name(cleanup));
+        else ESP_LOGE(TAG, "Panel rollback failed: %s", esp_err_to_name(cleanup));
     }
     if (!s_panel && s_io) {
         esp_err_t cleanup = esp_lcd_panel_io_del(s_io);
         if (cleanup == ESP_OK) s_io = NULL;
-        else ESP_LOGE(TAG, "panel IO 回滚失败: %s", esp_err_to_name(cleanup));
+        else ESP_LOGE(TAG, "Panel IO rollback failed: %s", esp_err_to_name(cleanup));
     }
     if (!s_io && s_bus_ready) {
         esp_err_t cleanup = spi_bus_free(BSP_LCD_SPI_HOST);
         if (cleanup == ESP_OK) s_bus_ready = false;
-        else ESP_LOGE(TAG, "SPI 总线回滚失败: %s", esp_err_to_name(cleanup));
+        else ESP_LOGE(TAG, "SPI bus rollback failed: %s", esp_err_to_name(cleanup));
     }
     s_bl_ready = false;
     return e;
@@ -244,16 +244,16 @@ esp_err_t bsp_display_prepare_deep_sleep(void) {
     esp_err_t first_error = ESP_OK;
     if (!s_ready || !s_panel) {
         first_error = ESP_ERR_INVALID_STATE;
-        ESP_LOGE(TAG, "LCD 未就绪，无法发送 deep-sleep 命令");
+        ESP_LOGE(TAG, "LCD unavailable for deep sleep");
     } else {
         esp_err_t e = esp_lcd_panel_disp_on_off(s_panel, false);
         if (e != ESP_OK) {
-            ESP_LOGE(TAG, "ST7789 关闭显示失败: %s", esp_err_to_name(e));
+            ESP_LOGE(TAG, "ST7789 display off failed: %s", esp_err_to_name(e));
             first_error = e;
         }
         e = esp_lcd_panel_disp_sleep(s_panel, true);
         if (e != ESP_OK) {
-            ESP_LOGE(TAG, "ST7789 Sleep In 失败: %s", esp_err_to_name(e));
+            ESP_LOGE(TAG, "ST7789 Sleep In failed: %s", esp_err_to_name(e));
             if (first_error == ESP_OK) first_error = e;
         }
     }
@@ -262,14 +262,14 @@ esp_err_t bsp_display_prepare_deep_sleep(void) {
     if (s_bl_ready && BSP_LCD_BL >= 0) {
         esp_err_t e = ledc_stop(BSP_BL_LEDC_MODE, BSP_BL_LEDC_CHANNEL, 0);
         if (e != ESP_OK) {
-            ESP_LOGE(TAG, "LCD 背光 PWM 停止失败: %s", esp_err_to_name(e));
+            ESP_LOGE(TAG, "Backlight PWM stop failed: %s", esp_err_to_name(e));
             if (first_error == ESP_OK) first_error = e;
         }
     }
 
     esp_err_t e = display_set_safe_levels();
     if (e != ESP_OK) {
-        ESP_LOGE(TAG, "LCD SPI 安全电平配置失败: %s", esp_err_to_name(e));
+        ESP_LOGE(TAG, "LCD SPI safe levels failed: %s", esp_err_to_name(e));
         if (first_error == ESP_OK) first_error = e;
     }
     for (size_t i = 0; i < sizeof(s_deep_sleep_pins) /
@@ -278,11 +278,11 @@ esp_err_t bsp_display_prepare_deep_sleep(void) {
         if ((int)pin < 0) continue;
         e = gpio_hold_en(pin);
         if (e != ESP_OK) {
-            ESP_LOGE(TAG, "LCD GPIO%d hold 失败: %s", (int)pin, esp_err_to_name(e));
+            ESP_LOGE(TAG, "LCD GPIO%d hold failed: %s", (int)pin, esp_err_to_name(e));
             if (first_error == ESP_OK) first_error = e;
         }
     }
     gpio_deep_sleep_hold_en();
-    ESP_LOGI(TAG, "ST7789 已休眠，LCD SPI 与背光安全电平已保持");
+    ESP_LOGI(TAG, "ST7789 asleep, SPI and backlight pins held");
     return first_error;
 }

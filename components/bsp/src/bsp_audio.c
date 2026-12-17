@@ -158,7 +158,7 @@ static esp_err_t audio_disable_i2s_channels(void) {
         esp_err_t e = i2s_channel_disable(channels[i].channel);
         if (e == ESP_ERR_INVALID_STATE) e = ESP_OK; // READY 即已停止。
         if (e != ESP_OK) {
-            ESP_LOGE(TAG, "I2S %s 停止失败: %s", channels[i].name,
+            ESP_LOGE(TAG, "I2S %s stop failed: %s", channels[i].name,
                      esp_err_to_name(e));
             if (first_error == ESP_OK) first_error = e;
         }
@@ -179,11 +179,11 @@ static esp_err_t es8311_force_sleep_once(unsigned attempt) {
         uint8_t actual = 0;
         int read_result = s_ctrl->read_reg(s_ctrl, item->reg, 1, &actual, 1);
         if (read_result == ESP_CODEC_DEV_OK) {
-            ESP_LOGE(TAG, "ES8311 休眠写入失败 attempt=%u REG%02X "
+            ESP_LOGE(TAG, "ES8311 sleep write failed attempt=%u REG%02X "
                           "expected=0x%02X actual=0x%02X error=%d",
                      attempt, item->reg, item->value, actual, write_result);
         } else {
-            ESP_LOGE(TAG, "ES8311 休眠写入失败 attempt=%u REG%02X "
+            ESP_LOGE(TAG, "ES8311 sleep write failed attempt=%u REG%02X "
                           "expected=0x%02X actual=unavailable error=%d read_error=%d",
                      attempt, item->reg, item->value, write_result, read_result);
         }
@@ -197,7 +197,7 @@ static esp_err_t es8311_force_sleep_once(unsigned attempt) {
         if (read_result == ESP_CODEC_DEV_OK &&
             bsp_es8311_sleep_check_matches(item, actual)) continue;
 
-        ESP_LOGE(TAG, "ES8311 休眠校验失败 attempt=%u REG%02X "
+        ESP_LOGE(TAG, "ES8311 sleep check failed attempt=%u REG%02X "
                       "expected=0x%02X mask=0x%02X actual=0x%02X error=%d",
                  attempt, item->reg, item->value, item->mask, actual, read_result);
         valid = false;
@@ -213,7 +213,7 @@ static esp_err_t es8311_force_sleep(void) {
     for (unsigned attempt = 1; attempt <= ES8311_SLEEP_ATTEMPTS; attempt++) {
         esp_err_t e = es8311_force_sleep_once(attempt);
         if (e == ESP_OK) {
-            ESP_LOGI(TAG, "ES8311 已进入低功耗状态并通过寄存器校验");
+            ESP_LOGI(TAG, "ES8311 low power verified");
             return ESP_OK;
         }
         if (attempt < ES8311_SLEEP_ATTEMPTS) {
@@ -221,7 +221,7 @@ static esp_err_t es8311_force_sleep(void) {
         }
     }
 
-    ESP_LOGE(TAG, "ES8311 强制休眠失败");
+    ESP_LOGE(TAG, "ES8311 forced sleep failed");
     return ESP_FAIL;
 }
 
@@ -230,12 +230,12 @@ static esp_err_t es8311_force_sleep(void) {
 static esp_err_t audio_prepare_i2s_reopen(void) {
     esp_err_t e = s_tx ? i2s_channel_enable(s_tx) : ESP_ERR_INVALID_STATE;
     if (e != ESP_OK) {
-        ESP_LOGE(TAG, "I2S TX 恢复失败: %s", esp_err_to_name(e));
+        ESP_LOGE(TAG, "I2S TX resume failed: %s", esp_err_to_name(e));
         return e;
     }
     e = s_rx ? i2s_channel_enable(s_rx) : ESP_ERR_INVALID_STATE;
     if (e != ESP_OK) {
-        ESP_LOGE(TAG, "I2S RX 恢复失败: %s", esp_err_to_name(e));
+        ESP_LOGE(TAG, "I2S RX resume failed: %s", esp_err_to_name(e));
         i2s_channel_disable(s_tx);
     }
     return e;
@@ -256,7 +256,7 @@ static void audio_delete_codec(void) {
         if (result != ESP_CODEC_DEV_OK) {
             s_codec_release_failed = true;
             audio_track_error(result);
-            ESP_LOGE(TAG, "ES8311 codec 释放失败，需重启恢复: %d", result);
+            ESP_LOGE(TAG, "ES8311 release failed, reboot required: %d", result);
         }
         s_codec = NULL;
     }
@@ -277,13 +277,13 @@ static void audio_cleanup(void) {
         i2s_channel_disable(s_rx);
         esp_err_t e = i2s_del_channel(s_rx);
         if (e == ESP_OK) s_rx = NULL;
-        else ESP_LOGE(TAG, "I2S RX 回滚失败: %s", esp_err_to_name(e));
+        else ESP_LOGE(TAG, "I2S RX rollback failed: %s", esp_err_to_name(e));
     }
     if (s_tx) {
         i2s_channel_disable(s_tx);
         esp_err_t e = i2s_del_channel(s_tx);
         if (e == ESP_OK) s_tx = NULL;
-        else ESP_LOGE(TAG, "I2S TX 回滚失败: %s", esp_err_to_name(e));
+        else ESP_LOGE(TAG, "I2S TX rollback failed: %s", esp_err_to_name(e));
     }
     if (s_ctrl) {
         audio_codec_delete_ctrl_if(s_ctrl);
@@ -310,7 +310,7 @@ static esp_err_t i2s_full_duplex_init(void) {
         .intr_priority = 0,
     };
     esp_err_t e = i2s_new_channel(&chan, &s_tx, &s_rx);
-    if (e != ESP_OK) { ESP_LOGE(TAG, "i2s_new_channel 失败: %s", esp_err_to_name(e)); return e; }
+    if (e != ESP_OK) { ESP_LOGE(TAG, "i2s_new_channel failed: %s", esp_err_to_name(e)); return e; }
 
     // 这里的采样率只用于建通道;实际速率由 esp_codec_dev_open() 按需重配。
     i2s_std_config_t std = {
@@ -339,17 +339,17 @@ static esp_err_t i2s_full_duplex_init(void) {
         },
     };
     if ((e = i2s_channel_init_std_mode(s_tx, &std)) != ESP_OK) {
-        ESP_LOGE(TAG, "i2s tx 初始化失败: %s", esp_err_to_name(e)); return e;
+        ESP_LOGE(TAG, "I2S TX init failed: %s", esp_err_to_name(e)); return e;
     }
     if ((e = i2s_channel_init_std_mode(s_rx, &std)) != ESP_OK) {
-        ESP_LOGE(TAG, "i2s rx 初始化失败: %s", esp_err_to_name(e)); return e;
+        ESP_LOGE(TAG, "I2S RX init failed: %s", esp_err_to_name(e)); return e;
     }
     // esp_codec_dev_open 内部重配前会先 i2s_channel_disable,而 disable 要求通道处于
     // RUNNING;刚 init 的通道是 READY,会打一条 "channel has not been enabled yet" 错误日志。
     // 这里先 enable 一次让那次 disable 合法(此时 codec 未配,不出声)。
     e = i2s_channel_enable(s_tx);
     if (e == ESP_OK) e = i2s_channel_enable(s_rx);
-    if (e != ESP_OK) ESP_LOGE(TAG, "i2s channel enable 失败: %s", esp_err_to_name(e));
+    if (e != ESP_OK) ESP_LOGE(TAG, "I2S channel enable failed: %s", esp_err_to_name(e));
     return e;
 }
 
@@ -368,7 +368,7 @@ static esp_err_t audio_create_codec(void) {
         .no_dac_ref = true, // Mono capture must use ADC, not the DAC reference.
     });
     if (!s_codec || s_io_error != ESP_CODEC_DEV_OK) {
-        ESP_LOGE(TAG, "es8311_codec_new 失败: %d", s_io_error);
+        ESP_LOGE(TAG, "es8311_codec_new failed: %d", s_io_error);
         audio_delete_codec();
         return ESP_FAIL;
     }
@@ -388,7 +388,7 @@ esp_err_t bsp_audio_init(void) {
     if (s_codec_release_failed) return ESP_ERR_INVALID_STATE;
     if (s_initialized) return ESP_OK;
     if (s_tx || s_rx || s_ctrl || s_data || s_codec || s_gpio) {
-        ESP_LOGE(TAG, "上次音频初始化回滚不完整，拒绝覆盖仍存活的资源句柄");
+        ESP_LOGE(TAG, "Audio resources still in use after rollback");
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -401,8 +401,8 @@ esp_err_t bsp_audio_init(void) {
         .bus_handle = bsp_i2c_bus(),
     });
     if (!s_ctrl) {
-        ESP_LOGE(TAG, "ES8311 控制口创建失败 —— 用 bsp_i2c_scan() 确认 0x%02X 是否应答;"
-                      "检查 SDA=GPIO%d / SCL=GPIO%d 接线与 codec 供电",
+        ESP_LOGE(TAG, "ES8311 control init failed. Probe 0x%02X with bsp_i2c_scan(). "
+                      "Check SDA=GPIO%d / SCL=GPIO%d and codec power",
                  BSP_I2C_ES8311_ADDR, BSP_I2C_SDA, BSP_I2C_SCL);
         return ESP_FAIL;
     }
@@ -412,15 +412,15 @@ esp_err_t bsp_audio_init(void) {
     s_data = audio_codec_new_i2s_data(&(audio_codec_i2s_cfg_t){
         .port = BSP_I2S_PORT, .tx_handle = s_tx, .rx_handle = s_rx,
     });
-    if (!s_data) { ESP_LOGE(TAG, "I2S 数据口创建失败"); e = ESP_ERR_NO_MEM; goto fail; }
+    if (!s_data) { ESP_LOGE(TAG, "I2S data interface init failed"); e = ESP_ERR_NO_MEM; goto fail; }
 
     s_gpio = audio_codec_new_gpio();
-    if (!s_gpio) { ESP_LOGE(TAG, "codec GPIO 接口创建失败"); e = ESP_ERR_NO_MEM; goto fail; }
+    if (!s_gpio) { ESP_LOGE(TAG, "Codec GPIO init failed"); e = ESP_ERR_NO_MEM; goto fail; }
 
     if ((e = audio_create_codec()) != ESP_OK) goto fail;
 
     s_initialized = true;
-    ESP_LOGI(TAG, "ES8311 就绪");
+    ESP_LOGI(TAG, "ES8311 ready");
     return ESP_OK;
 
 fail:
@@ -456,7 +456,7 @@ esp_err_t bsp_audio_set_format(uint32_t hz, uint8_t bits, uint8_t ch) {
     };
     int r = esp_codec_dev_open(s_dev, &fs);
     if (r != ESP_CODEC_DEV_OK || s_io_error != ESP_CODEC_DEV_OK) {
-        ESP_LOGE(TAG, "esp_codec_dev_open 失败: %d interface=%d", r, s_io_error);
+        ESP_LOGE(TAG, "esp_codec_dev_open failed: %d interface=%d", r, s_io_error);
         e = ESP_FAIL;
         goto fail;
     }
@@ -472,7 +472,7 @@ esp_err_t bsp_audio_set_format(uint32_t hz, uint8_t bits, uint8_t ch) {
     }
 
     s_opened = true; s_hz = hz; s_bits = bits; s_ch = ch;
-    ESP_LOGI(TAG, "codec 打开 %luHz/%ubit/%uch", (unsigned long)hz, bits, ch);
+    ESP_LOGI(TAG, "Codec open %luHz/%ubit/%uch", (unsigned long)hz, bits, ch);
     return ESP_OK;
 
 fail:
@@ -525,10 +525,10 @@ esp_err_t bsp_audio_prepare_deep_sleep(void) {
     };
     esp_err_t e = gpio_config(&cfg);
     if (e != ESP_OK) {
-        ESP_LOGE(TAG, "I2S 引脚高阻配置失败: %s", esp_err_to_name(e));
+        ESP_LOGE(TAG, "I2S high impedance failed: %s", esp_err_to_name(e));
         if (first_error == ESP_OK) first_error = e;
     } else {
-        ESP_LOGI(TAG, "I2S MCLK/BCLK/WS/DOUT/DIN 已切换为高阻");
+        ESP_LOGI(TAG, "I2S MCLK/BCLK/WS/DOUT/DIN now high impedance");
     }
     return first_error;
 }
@@ -545,12 +545,12 @@ esp_err_t bsp_audio_wake(void) {
         s_opened = false;
         s_sleeping = true;
         s_sleep_result = e;
-        ESP_LOGE(TAG, "ES8311 唤醒失败: %s", esp_err_to_name(e));
+        ESP_LOGE(TAG, "ES8311 wake failed: %s", esp_err_to_name(e));
         return e;
     }
 
     s_sleep_result = ESP_OK;
-    ESP_LOGI(TAG, "ES8311 已从低功耗状态恢复");
+    ESP_LOGI(TAG, "ES8311 awake");
     return ESP_OK;
 }
 

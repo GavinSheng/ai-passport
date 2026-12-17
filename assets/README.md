@@ -26,12 +26,16 @@ Store reusable font files and generated font sources in `fonts/`.
 Open Font License by the Noto Fonts project. Regenerate with the documented
 inventory rather than embedding the full CJK font.
 
+The source font lacks U+21484 (𡒄). Preserve the hand-drawn 16 px glyph and its mapping when regenerating the subset.
+
 - Use descriptive names that include the family, weight, size, and format when relevant.
 - Document the source, license, character range, conversion command, and expected destination.
 - Check Flash and internal-RAM impact before adding a font; the ESP32-C3 has no PSRAM.
 - Do not commit fonts whose license does not permit redistribution.
 
 ## Images
+
+The four `images/tangshi-*.png` files are 240 × 320 desktop LVGL screenshots of the home and reading pages in `main/main.c`. They use the project font, simulated playback states and no live battery reading. They illustrate the README and community listing. See the [project license](../LICENSE) and the font notice above.
 
 Store reusable source images and generated display assets in `images/`.
 

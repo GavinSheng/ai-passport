@@ -68,6 +68,94 @@ static void clear_screen(void) {
     lv_obj_set_style_pad_all(s_screen, 0, 0);
 }
 
+static void add_footer(const char *hint) {
+    s_footer = text(s_screen, hint, 16, BLUE);
+    lv_obj_set_width(s_footer, 216);
+    lv_obj_set_style_text_align(s_footer, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_footer, LV_ALIGN_BOTTOM_MID, 0, -9);
+}
+
+static void add_choices(const char **choices) {
+    for (int i = 0; i < 3; ++i) {
+        lv_obj_t *card = box(s_screen, 22, 112 + i * 42, 196, 34,
+                             i == s_home_choice ? GOLD : 0xF3E6C4);
+        lv_obj_t *label = text(card, choices[i], 16, INK);
+        lv_obj_center(label);
+    }
+}
+
+#ifdef TANGSHI_EN
+static void add_header(const char *heading) {
+    lv_obj_t *rule = box(s_screen, 12, 13, 216, 44, BLUE);
+    s_title = text(rule, heading, 16, PAPER);
+    lv_obj_align(s_title, LV_ALIGN_LEFT_MID, 2, 0);
+    s_battery = text(rule, "--%", 16, PAPER);
+    int soc = bsp_battery_soc();
+    if (soc >= 0) lv_label_set_text_fmt(s_battery, "%d%%", soc);
+    lv_obj_align(s_battery, LV_ALIGN_RIGHT_MID, -2, 0);
+}
+
+static void build_home(void) {
+    clear_screen();
+    add_header("300 Tang Poems");
+    lv_obj_t *intro = text(s_screen, "Listen and read", 16, RED);
+    lv_obj_align(intro, LV_ALIGN_TOP_MID, 0, 74);
+    const char *choices[] = { "Library", "Random Poem", "Recite" };
+    add_choices(choices);
+    add_footer("Up/Down to choose\nOK to open");
+}
+
+#ifdef POEM_AUDIO
+static void refresh_voice_hint(lv_timer_t *timer) {
+    static narration_status_t previous;
+    if (s_page != PAGE_READ) return;
+    narration_status_t state = narration_status();
+    if (timer && previous == state) return;
+    previous = state;
+    const char *action = state == READING ? "Pause" : state == PAUSED ? "Resume" :
+                         state == AUDIO_ERROR ? "Retry" : "Listen";
+    lv_label_set_text_fmt(s_footer, "OK: %s   2x OK: Replay\nUp/Down: Scroll   2x: Skip\nHold OK for home", action);
+}
+#endif
+
+// Keep the original title with the verses so even long titles can scroll.
+static void build_poem(void) {
+    clear_screen();
+    const tangshi_poem_t *poem = &g_tangshi_poems[s_poem_index];
+    char heading[32];
+    snprintf(heading, sizeof(heading), "%s %u/300",
+             s_page == PAGE_LIST ? "Library" : s_page == PAGE_READ ? "Poem" : "Recite",
+             (unsigned)s_poem_index + 1);
+    add_header(heading);
+    lv_obj_t *card = box(s_screen, 14, 66, 212, 172, 0xF3E6C4);
+    s_body = text(card, "", 16, INK);
+    lv_obj_set_width(s_body, 192);
+    lv_label_set_long_mode(s_body, LV_LABEL_LONG_WRAP);
+    if (s_page == PAGE_LIST || (s_page == PAGE_RECALL && !s_recall_revealed)) {
+        lv_label_set_text_fmt(s_body, "%s\n%s", poem->title, poem->author);
+        lv_obj_set_style_text_align(s_body, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(s_body);
+        add_footer(s_page == PAGE_LIST ? "Up/Down to browse\nOK to read\nHold OK for home" :
+                                         "Up/Down to browse\nOK to reveal\nHold OK for home");
+        return;
+    }
+    lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(card, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_OFF);
+    lv_label_set_text_fmt(s_body, "%s\n%s\n\n%s", poem->title, poem->author, poem->text);
+    lv_obj_align(s_body, LV_ALIGN_TOP_MID, 0, 0);
+    if (s_page == PAGE_RECALL) {
+        add_footer("OK to hide\nUp/Down to scroll\nHold OK for home");
+        return;
+    }
+#ifdef POEM_AUDIO
+    add_footer("");
+    refresh_voice_hint(NULL);
+#else
+    add_footer("Up/Down to scroll\nDouble tap to skip\nHold OK for home");
+#endif
+}
+#else
 static void add_header(const char *heading) {
     lv_obj_t *rule = box(s_screen, 12, 13, 216, 44, BLUE);
     s_title = text(rule, heading, 16, PAPER);
@@ -83,25 +171,13 @@ static void update_battery(void) {
     else lv_label_set_text(s_battery, "电量--");
 }
 
-static void add_footer(const char *hint) {
-    s_footer = text(s_screen, hint, 16, BLUE);
-    lv_obj_set_width(s_footer, 216);
-    lv_obj_set_style_text_align(s_footer, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(s_footer, LV_ALIGN_BOTTOM_MID, 0, -9);
-}
-
 static void build_home(void) {
     clear_screen();
     add_header("背诵唐诗 300 首");
     lv_obj_t *intro = text(s_screen, "每天一首，读懂诗心", 16, RED);
     lv_obj_align(intro, LV_ALIGN_TOP_MID, 0, 74);
     const char *choices[] = { "读诗库", "随机一首", "背诵挑战" };
-    for (int i = 0; i < 3; ++i) {
-        lv_obj_t *card = box(s_screen, 22, 112 + i * 42, 196, 34,
-                             i == s_home_choice ? GOLD : 0xF3E6C4);
-        lv_obj_t *label = text(card, choices[i], 16, INK);
-        lv_obj_center(label);
-    }
+    add_choices(choices);
     lv_obj_t *count = text(s_screen, "离线收录 300 首 · 简体中文", 16, BLUE);
     lv_obj_align(count, LV_ALIGN_TOP_MID, 0, 250);
     add_footer("上/下选择   确定进入");
@@ -189,11 +265,17 @@ static void build_recall(void) {
     update_battery();
 }
 
+#endif
+
 static void render_page(void) {
     if (s_page == PAGE_HOME) build_home();
+#ifdef TANGSHI_EN
+    else build_poem();
+#else
     else if (s_page == PAGE_LIST) build_list();
     else if (s_page == PAGE_READ) build_read();
     else build_recall();
+#endif
     lv_screen_load(s_screen);
 }
 
@@ -269,9 +351,9 @@ static void on_button(bsp_btn_t button, bsp_btn_ev_t event, void *user) {
 }
 
 void app_main(void) {
-    ESP_LOGI(TAG, "背诵唐诗 300 首启动，数据条目=%u", (unsigned)g_tangshi_poem_count);
+    ESP_LOGI(TAG, "Loading Tang Poems, count=%u", (unsigned)g_tangshi_poem_count);
     if (bsp_display_init() != ESP_OK || !bsp_lvgl_init()) {
-        ESP_LOGE(TAG, "显示初始化失败 (MOSI=%d SCLK=%d CS=%d DC=%d)",
+        ESP_LOGE(TAG, "Display init failed (MOSI=%d SCLK=%d CS=%d DC=%d)",
                  BSP_LCD_MOSI, BSP_LCD_SCLK, BSP_LCD_CS, BSP_LCD_DC);
         return;
     }
@@ -280,7 +362,7 @@ void app_main(void) {
     s_input_queue = xQueueCreate(8, sizeof(input_event_t));
     if (!s_input_queue || xTaskCreate(input_task, "poem_input", 4096, NULL, 5, &s_input_task) != pdPASS ||
         bsp_button_init(on_button, NULL) != ESP_OK) {
-        ESP_LOGE(TAG, "按键初始化失败");
+        ESP_LOGE(TAG, "Button init failed");
         return;
     }
 #ifdef POEM_AUDIO
