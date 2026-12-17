@@ -55,3 +55,21 @@ Store reusable music and sound-effect sources in `music/`.
 - Prefer 16 kHz, 16-bit mono PCM when it matches the current BSP audio path.
 - Check Flash and internal-RAM cost before embedding audio; stream or chunk long recordings.
 - Do not commit media without redistribution permission.
+
+### Offline narration
+
+For local use on macOS, install libopus and run `python3 tools/pack_poems.py`
+from the repository root before configuring the firmware. Use `--lib PATH`
+to select a host libopus shared library. The script uses the system Tingting
+voice at rate 150. The generated `assets/music/poems.bin` stays out of Git.
+Do not distribute synthesized audio or firmware containing it without checking
+voice rights. To use your own recordings, supply `--wav-dir PATH` with
+`000.wav` through `299.wav` in firmware order (16 kHz, 16-bit mono PCM).
+Regenerate the pack whenever the poem table or its ordering changes.
+
+The default is 40 bytes per 40 ms Opus frame (8 kbit/s). The build embeds the
+pack in the factory application. Without it the build retains text-only reading.
+The first audio build fetches the pinned Xiph Opus 1.5.2 source archive unless
+`build/opus-1.5.2.tar.gz` is already cached. See [Opus license](opus-license.txt).
+In the reading view, click OK to play, pause or resume, double-click OK to
+restart, and change poems or hold OK to stop.

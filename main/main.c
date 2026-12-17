@@ -4,6 +4,7 @@
 #include "bsp_pins.h"
 #include "lvgl.h"
 #include "tangshi_data.h"
+#include "narration.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -128,6 +129,19 @@ static void build_list(void) {
     update_battery();
 }
 
+#ifdef POEM_AUDIO
+static void refresh_voice_hint(lv_timer_t *timer) {
+    static narration_status_t previous;
+    if (s_page != PAGE_READ) return;
+    narration_status_t state = narration_status();
+    if (timer && previous == state) return;
+    previous = state;
+    const char *action = state == READING ? "确定暂停" : state == PAUSED ? "确定继续" :
+                         state == AUDIO_ERROR ? "声音出错" : "确定听诗";
+    lv_label_set_text_fmt(s_footer, "%s  双击重读\n上下移动 双击换诗 长按返回", action);
+}
+#endif
+
 static void build_read(void) {
     clear_screen();
     const tangshi_poem_t *poem = &g_tangshi_poems[s_poem_index];
@@ -142,9 +156,12 @@ static void build_read(void) {
     lv_label_set_long_mode(s_body, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(s_body, 192);
     lv_obj_align(s_body, LV_ALIGN_TOP_MID, 0, 9);
-    char hint[64];
-    snprintf(hint, sizeof(hint), "单击滚动   双击换诗   长按返回");
-    add_footer(hint);
+#ifdef POEM_AUDIO
+    add_footer("");
+    refresh_voice_hint(NULL);
+#else
+    add_footer("单击滚动   双击换诗   长按返回");
+#endif
     update_battery();
 }
 
@@ -186,6 +203,9 @@ static void handle_input(const input_event_t *input) {
     bool long_ok = input->button == BSP_BTN_OK && input->event == BSP_BTN_LONG;
     bool render = true;
     if (long_ok) {
+#ifdef POEM_AUDIO
+        if (s_page == PAGE_READ) narration_request(STOP, s_poem_index);
+#endif
         if (s_page != PAGE_HOME) { s_page = PAGE_HOME; render_page(); }
         return;
     }
@@ -204,6 +224,13 @@ static void handle_input(const input_event_t *input) {
         else if (input->button == BSP_BTN_DOWN) s_poem_index = (s_poem_index + 1) % 300;
         else if (input->button == BSP_BTN_OK) s_page = PAGE_READ;
     } else if (s_page == PAGE_READ) {
+#ifdef POEM_AUDIO
+        if (input->button == BSP_BTN_OK) {
+            narration_request(double_click ? RESTART : TOGGLE, s_poem_index);
+            return;
+        }
+        if (double_click) narration_request(STOP, s_poem_index);
+#endif
         if (double_click && input->button == BSP_BTN_UP) {
             s_poem_index = (s_poem_index + 299) % 300;
         } else if (double_click && input->button == BSP_BTN_DOWN) {
@@ -256,5 +283,14 @@ void app_main(void) {
         ESP_LOGE(TAG, "按键初始化失败");
         return;
     }
-    if (bsp_lvgl_lock(1000)) { render_page(); bsp_lvgl_unlock(); }
+#ifdef POEM_AUDIO
+    narration_init();
+#endif
+    if (bsp_lvgl_lock(1000)) {
+        render_page();
+#ifdef POEM_AUDIO
+        lv_timer_create(refresh_voice_hint, 150, NULL);
+#endif
+        bsp_lvgl_unlock();
+    }
 }
